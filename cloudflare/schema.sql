@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS outreach_queue (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS outreach_prospect_status ON outreach_queue(prospect_id,status);
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_outreach_per_prospect ON outreach_queue(prospect_id) WHERE status IN ('pending','approved','sent','replied');
 
 CREATE TABLE IF NOT EXISTS outreach_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

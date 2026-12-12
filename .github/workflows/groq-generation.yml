@@ -1,5 +1,9 @@
 name: Groq generation smoke test
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/groq-generation.yml']
 permissions:
   contents: read
 jobs:

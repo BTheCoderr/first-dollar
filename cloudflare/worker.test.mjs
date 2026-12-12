@@ -47,6 +47,7 @@ test("private endpoints fail closed, origin restricted, and health contains no r
  assert.equal((await call("/api/prospects",undefined,env.ADMIN_TOKEN,"https://untrusted.example")).status,403);
  assert.equal((await call("/health",undefined,"wrong")).data.status,"ready");
  delete env.ADMIN_TOKEN;
+ assert.equal((await call("/health")).data.status,"locked");
  assert.equal((await call("/api/outreach")).status,503);
  env.DB.close();
 });

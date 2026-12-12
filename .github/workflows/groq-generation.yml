@@ -22,9 +22,14 @@ jobs:
           MODEL=$(jq -r '[.data[] | select(.active != false) | .id | select(. == "llama-3.3-70b-versatile" or . == "llama-3.1-8b-instant" or . == "openai/gpt-oss-20b" or . == "openai/gpt-oss-120b")] | first // empty' "$RUNNER_TEMP/models.json")
           test -n "$MODEL" || { echo "No approved chat model available"; exit 1; }
           echo "Selected model: $MODEL"
-          curl --silent --show-error --fail --max-time 20 https://api.groq.com/openai/v1/chat/completions -H "Authorization: Bearer $GROQ_API_KEY" -H "Content-Type: application/json" --data "$(jq -c --arg model "$MODEL" '.model=$model' <<'JSON'
-          {"model":"llama-3.3-70b-versatile","temperature":0,"max_completion_tokens":300,"response_format":{"type":"json_object"},"messages":[{"role":"system","content":"Return JSON with nonempty string fields opportunity, hypothesis, verificationNeeded, draft. Use only supplied facts. Do not promise results."},{"role":"user","content":"Synthetic test: fictional Example Heating offers repairs. Its sample website has a phone number but no online intake form. Suggest a testable funnel and draft a short internal pitch."}]}
+          HTTP=$(curl --silent --show-error --max-time 20 --write-out "%{http_code}" https://api.groq.com/openai/v1/chat/completions -H "Authorization: Bearer $GROQ_API_KEY" -H "Content-Type: application/json" --data "$(jq -c --arg model "$MODEL" '.model=$model' <<'JSON'
+          {"model":"llama-3.3-70b-versatile","max_completion_tokens":1024,"messages":[{"role":"system","content":"Return JSON with nonempty string fields opportunity, hypothesis, verificationNeeded, draft. Use only supplied facts. Do not promise results."},{"role":"user","content":"Synthetic test: fictional Example Heating offers repairs. Its sample website has a phone number but no online intake form. Suggest a testable funnel and draft a short internal pitch."}]}
           JSON
-          )" -o "$RUNNER_TEMP/response.json"
+          )" -o "$RUNNER_TEMP/response.json")
+          if [ "$HTTP" != 200 ]; then
+            echo "Generation HTTP $HTTP"
+            jq -r '.error | {type,code,message}' "$RUNNER_TEMP/response.json" | head -c 1500
+            exit 1
+          fi
           jq -e '.choices[0].message.content | fromjson | [.opportunity,.hypothesis,.verificationNeeded,.draft] | all(type == "string" and length > 0)' "$RUNNER_TEMP/response.json" >/dev/null
           echo "Structured generation passed"

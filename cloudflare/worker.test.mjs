@@ -10,16 +10,12 @@ function database() {
   return {
     prepare(sql) {
       const bound = db.prepare(sql);
-      return {
-        bind(...values) { 
-          const wrapper = {
-            first: async () => bound.get(...values),
-            all: async () => ({results:bound.all(...values)}),
-            run: async () => {const r=bound.run(...values);return {success:true,meta:{last_row_id:Number(r.lastInsertRowid),changes:Number(r.changes)}};},
-          };
-          return wrapper;
-        }
-      };
+      const wrap = values => ({
+        first: async () => bound.get(...values),
+        all: async () => ({results:bound.all(...values)}),
+        run: async () => {const r=bound.run(...values);return {success:true,meta:{last_row_id:Number(r.lastInsertRowid),changes:Number(r.changes)}};},
+      });
+      return { ...wrap([]), bind: (...values) => wrap(values) };
     },
     async batch(statements) {
       db.exec("BEGIN IMMEDIATE");

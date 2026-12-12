@@ -1,0 +1,18 @@
+name: Groq generation smoke test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate synthetic structured response
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          set -eu
+          test -n "$GROQ_API_KEY"
+          curl --silent --show-error --fail --max-time 20 https://api.groq.com/openai/v1/chat/completions -H "Authorization: Bearer $GROQ_API_KEY" -H "Content-Type: application/json" --data '{"model":"llama-3.3-70b-versatile","temperature":0,"max_completion_tokens":300,"response_format":{"type":"json_object"},"messages":[{"role":"system","content":"Return JSON with nonempty string fields opportunity, hypothesis, verificationNeeded, draft. Use only supplied facts. Do not promise results."},{"role":"user","content":"Synthetic test: fictional Example Heating offers repairs. Its sample website has a phone number but no online intake form. Suggest a testable funnel and draft a short internal pitch."}]}' -o "$RUNNER_TEMP/response.json"
+          jq -e '.choices[0].message.content | fromjson | [.opportunity,.hypothesis,.verificationNeeded,.draft] | all(type == "string" and length > 0)' "$RUNNER_TEMP/response.json" >/dev/null
+          echo "Structured generation passed"

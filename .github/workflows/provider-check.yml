@@ -1,0 +1,32 @@
+name: Verify AI providers
+on:
+  workflow_dispatch:
+    inputs:
+      verify_gemini:
+        description: "Confirm Google project is in good standing before checking Gemini"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Groq authentication and model availability
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          test -n "$GROQ_API_KEY" || { echo "GROQ_API_KEY missing"; exit 1; }
+          curl --silent --show-error --fail --max-time 15 -H "Authorization: Bearer $GROQ_API_KEY" https://api.groq.com/openai/v1/models -o "$RUNNER_TEMP/groq-models.json"
+          jq -e '.data | length > 0' "$RUNNER_TEMP/groq-models.json" >/dev/null
+          echo "Groq authentication and model listing passed"
+      - name: Check Gemini authentication and model availability
+        if: ${{ inputs.verify_gemini }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          test -n "$GEMINI_API_KEY" || { echo "GEMINI_API_KEY missing"; exit 1; }
+          curl --silent --show-error --fail --max-time 15 -H "x-goog-api-key: $GEMINI_API_KEY" https://generativelanguage.googleapis.com/v1beta/models -o "$RUNNER_TEMP/gemini-models.json"
+          jq -e '.models | length > 0' "$RUNNER_TEMP/gemini-models.json" >/dev/null
+          echo "Gemini authentication and model listing passed"

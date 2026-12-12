@@ -2,7 +2,7 @@ name: Analyzer integration
 on:
   push:
     branches: [main]
-    paths: ['app/api/analyze/**','lib/intelligence.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
+    paths: ['app/api/analyze/**','lib/intelligence.ts','lib/budget.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,7 @@ jobs:
         run: |
           set -eu
           export AI_ENABLED=true
+          export FIRST_DOLLAR_DB_PATH="$RUNNER_TEMP/first-dollar.sqlite"
           export ANALYZER_ACCESS_TOKEN=$(openssl rand -hex 32)
           echo "::add-mask::$ANALYZER_ACCESS_TOKEN"
           unset GROQ_API_KEY
@@ -38,4 +39,13 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{}')" = 400
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Example","source":"https://example.com","observation":"Synthetic","verified":true}')" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{}')" = 429
-          echo "Private analyzer HTTP boundary passed"
+          node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync(process.env.FIRST_DOLLAR_DB_PATH); const row=db.prepare("SELECT used FROM ai_budget").get(); if(row?.used!==1)process.exit(1); db.exec("UPDATE ai_budget SET used=10"); db.close();'
+          kill "$pid" 2>/dev/null || true
+          npm run start -- --port 3101 > "$RUNNER_TEMP/server2.log" 2>&1 &
+          pid=$!
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3101/analyzer >/dev/null; then break; fi
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3101/api/analyze -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Example","source":"https://example.com","observation":"Synthetic","verified":true}')" = 429
+          echo "Private analyzer HTTP boundary and persistent budget passed"

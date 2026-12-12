@@ -1,0 +1,41 @@
+name: Analyzer integration
+on:
+  push:
+    branches: [main]
+    paths: ['app/api/analyze/**','lib/intelligence.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+      - name: Test private HTTP boundary without provider calls
+        shell: bash
+        run: |
+          set -eu
+          export AI_ENABLED=true
+          export ANALYZER_ACCESS_TOKEN=$(openssl rand -hex 32)
+          echo "::add-mask::$ANALYZER_ACCESS_TOKEN"
+          unset GROQ_API_KEY
+          npm run start -- --port 3100 > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3100/analyzer >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:3100/analyzer >/dev/null
+          url=http://localhost:3100/api/analyze
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -d '{}')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{}')" = 400
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Example","source":"https://example.com","observation":"Synthetic","verified":true}')" = 502
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{}')" = 429
+          echo "Private analyzer HTTP boundary passed"

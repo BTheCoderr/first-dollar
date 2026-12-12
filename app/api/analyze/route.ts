@@ -1,4 +1,5 @@
 import { analyzeBusiness } from "../../../lib/intelligence";
+import { saveAnalysis } from "../../../lib/prospects";
 import { reserveAnalysis } from "../../../lib/budget";
 import { timingSafeEqual } from "node:crypto";
 export const runtime = "nodejs";
@@ -30,7 +31,8 @@ export async function POST(request: Request) {
     try {
       if (!reserveAnalysis()) return Response.json({error:"Daily request budget exhausted"},{status:429});
       const result=await analyzeBusiness({business:input.business,source:input.source,observation:input.observation});
-      return Response.json(result,{headers:{"Cache-Control":"no-store"}});
+      const prospectId=saveAnalysis({business:input.business,source:input.source,observation:input.observation},result);
+      return Response.json({...result,prospectId},{headers:{"Cache-Control":"no-store"}});
     } catch {return Response.json({error:"Analysis unavailable; no automatic retry"},{status:502});}
     finally {busy=false;}
   } catch {return Response.json({error:"Invalid input"},{status:400});}

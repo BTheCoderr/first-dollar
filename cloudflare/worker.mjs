@@ -91,7 +91,7 @@ async function outreach(request,db,origin){
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
-    if(url.pathname==="/health"&&request.method==="GET")return json({status:env.DB?"ready":"unconfigured"});
+    if(url.pathname==="/health"&&request.method==="GET")return json({status:env.DB&&env.ADMIN_TOKEN?.length>=32?"ready":"locked"});
     const requestOrigin=request.headers.get("Origin");
     const allowedOrigins=(env.ALLOWED_ORIGINS||"").split(",").map(s=>s.trim()).filter(Boolean);
     const origin=requestOrigin&&allowedOrigins.includes(requestOrigin)?requestOrigin:null;

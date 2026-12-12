@@ -2,7 +2,7 @@ name: Analyzer integration
 on:
   push:
     branches: [main]
-    paths: ['app/api/analyze/**','app/api/leads/**','app/api/funnels/**','app/leads/**','app/builder/**','app/api/prospects/**','app/workspace/**','lib/prospects.ts','lib/intelligence.ts','lib/budget.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
+    paths: ['app/api/analyze/**','app/api/leads/**','app/api/outreach/**','app/outreach/**','app/api/funnels/**','app/leads/**','app/builder/**','app/api/prospects/**','app/workspace/**','lib/prospects.ts','lib/intelligence.ts','lib/budget.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,4 +69,16 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$leads" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"name":"Synthetic","email":"test@example.com","details":"Test","consent":false}')" = 400
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$leads" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"name":"Synthetic","email":"test@example.com","details":"Test","consent":true}')" = 201
           curl -fsS "$leads" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'length==1 and .[0].email=="test@example.com" and .[0].consent_at!=null'
-          echo "Private analyzer, persistent budget, sales pipeline, funnel library and lead intake passed"
+          outreach=http://localhost:3101/api/outreach
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$outreach")" = 401
+          curl -fsS "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'length==0'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"action":"queue","name":"Rego Services","recipient":"info@rego-services.com","subject":"Synthetic example","body":"Synthetic draft for test only"}')" = 201
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"action":"queue","name":"Rego Services","recipient":"info@rego-services.com","subject":"Duplicate","body":"Synthetic test"}')" = 409
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"action":"mark_sent","id":1}')" = 409
+          curl -fsS "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"action":"approve","id":1}' | jq -e '.status=="approved"'
+          curl -fsS "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"action":"mark_sent","id":1}' | jq -e '.status=="sent"'
+          curl -fsS "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"action":"record_reply","id":1}' | jq -e '.status=="replied"'
+          curl -fsS "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"action":"opt_out","id":1}' | jq -e '.status=="opted_out"'
+          curl -fsS http://localhost:3101/api/prospects -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'any(.[]; .name=="Rego Services" and .status=="Opted out")'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$outreach" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"action":"queue","name":"Rego Services","recipient":"info@rego-services.com","subject":"Blocked","body":"No contact"}')" = 409
+          echo "Private analyzer, budget, sales pipeline, funnel library, lead intake and outreach controls passed"

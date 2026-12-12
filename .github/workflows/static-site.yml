@@ -1,0 +1,34 @@
+name: Public static frontend
+on:
+  push:
+    branches: [main]
+    paths: ['public-site/**','.github/workflows/static-site.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: public-site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
+        env:
+          PAGES_BASE_PATH: /first-dollar-site
+      - run: |
+          test -f out/index.html
+          test -f out/demo/index.html
+          test ! -e out/api
+          test ! -e out/workspace
+          test ! -e out/leads
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-static-site
+          path: public-site/out
+          retention-days: 1

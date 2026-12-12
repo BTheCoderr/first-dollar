@@ -2,7 +2,7 @@ name: Analyzer integration
 on:
   push:
     branches: [main]
-    paths: ['app/api/analyze/**','app/api/prospects/**','app/workspace/**','lib/prospects.ts','lib/intelligence.ts','lib/budget.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
+    paths: ['app/api/analyze/**','app/api/leads/**','app/api/funnels/**','app/leads/**','app/builder/**','app/api/prospects/**','app/workspace/**','lib/prospects.ts','lib/intelligence.ts','lib/budget.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,7 +46,15 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' "$pipeline" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"name":"Synthetic prospect","email":"","source":"https://example.com","offer":"Test","status":"New"}')" = 201
           test "$(curl -s -o /dev/null -w '%{http_code}' "$pipeline" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"name":"Synthetic prospect","email":"","source":"https://example.com","offer":"Test","status":"New"}')" = 409
           curl -fsS "$pipeline" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"action":"status","name":"Synthetic prospect","status":"Qualified"}'
+          funnels=http://localhost:3100/api/funnels
+          leads=http://localhost:3100/api/leads
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$funnels")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$leads")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$leads" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{}')" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$funnels" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Synthetic","kind":"repair","area":"Example","color":"invalid"}')" = 400
+          curl -fsS "$funnels" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Synthetic","kind":"repair","area":"Example","color":"#123456"}'
           kill "$pid" 2>/dev/null || true
+          export PILOT_LEADS_ENABLED=true
           npm run start -- --port 3101 > "$RUNNER_TEMP/server2.log" 2>&1 &
           pid=$!
           for i in $(seq 1 30); do
@@ -55,4 +63,10 @@ jobs:
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3101/api/analyze -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Example","source":"https://example.com","observation":"Synthetic","verified":true}')" = 429
           curl -fsS http://localhost:3101/api/prospects -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'length==13 and any(.[]; .name=="Synthetic prospect" and .status=="Qualified")'
-          echo "Private analyzer, persistent budget and sales pipeline passed"
+          curl -fsS http://localhost:3101/api/funnels -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'length==1 and .[0].business=="Synthetic" and .[0].color=="#123456"'
+          leads=http://localhost:3101/api/leads
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$leads" -d '{}')" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$leads" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"name":"Synthetic","email":"test@example.com","details":"Test","consent":false}')" = 400
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$leads" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"name":"Synthetic","email":"test@example.com","details":"Test","consent":true}')" = 201
+          curl -fsS "$leads" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'length==1 and .[0].email=="test@example.com" and .[0].consent_at!=null'
+          echo "Private analyzer, persistent budget, sales pipeline, funnel library and lead intake passed"

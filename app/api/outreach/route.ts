@@ -12,7 +12,7 @@ function authorized(request:Request){
   return actual.length===expected.length&&timingSafeEqual(actual,expected);
 }
 function setup(db:DB){
-  db.exec(`CREATE TABLE IF NOT EXISTS outreach_queue (
+  db.exec(`CREATE TABLE IF NOT EXISTS sales_pipeline(name TEXT PRIMARY KEY COLLATE NOCASE,email TEXT NOT NULL,source TEXT NOT NULL,offer TEXT NOT NULL,status TEXT NOT NULL);\n  CREATE TABLE IF NOT EXISTS outreach_queue (
     id INTEGER PRIMARY KEY,
     prospect_name TEXT NOT NULL COLLATE NOCASE,
     recipient TEXT NOT NULL,
@@ -72,7 +72,7 @@ export async function POST(request:Request){
           db.prepare("UPDATE sales_pipeline SET status='Drafted' WHERE name=? AND status IN ('New','Qualified')").run(name);
           db.exec("COMMIT");return reply({id,status:"pending"},201);
         }
-        if(!Number.isSafeInteger(input.id)||Number(input.id)<=0){db.exec("ROLLBACK");return reply({error:"Invalid id"},400);}
+        if(typeof input.id!=="number"||!Number.isSafeInteger(input.id)||input.id<=0){db.exec("ROLLBACK");return reply({error:"Invalid id"},400);}
         const id=Number(input.id);
         const draft=db.prepare("SELECT id,prospect_name,status FROM outreach_queue WHERE id=?").get(id) as {id:number;prospect_name:string;status:string}|undefined;
         if(!draft){db.exec("ROLLBACK");return reply({error:"Not found"},404);}

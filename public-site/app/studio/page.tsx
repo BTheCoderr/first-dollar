@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import "./studio.css";
 const API = "https://first-dollar-sales-api.meetopia-baheem.workers.dev";
 const stages = ["New","Qualified","Drafted","Contacted","Replied","Discovery","Proposal","Paid","Delivered","Opted out"];
 type Prospect={id:number;name:string;email:string;source:string;offer:string;status:string};

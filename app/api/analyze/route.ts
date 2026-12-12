@@ -1,4 +1,5 @@
 import { analyzeBusiness } from "../../../lib/intelligence";
+import { reserveAnalysis } from "../../../lib/budget";
 import { timingSafeEqual } from "node:crypto";
 export const runtime = "nodejs";
 let busy = false;
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
     if (busy || Date.now()-lastRequest < 60000) return Response.json({error:"Local request limit reached"},{status:429});
     busy=true;lastRequest=Date.now();
     try {
+      if (!reserveAnalysis()) return Response.json({error:"Daily request budget exhausted"},{status:429});
       const result=await analyzeBusiness({business:input.business,source:input.source,observation:input.observation});
       return Response.json(result,{headers:{"Cache-Control":"no-store"}});
     } catch {return Response.json({error:"Analysis unavailable; no automatic retry"},{status:502});}

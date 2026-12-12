@@ -2,7 +2,7 @@ name: Analyzer integration
 on:
   push:
     branches: [main]
-    paths: ['app/api/analyze/**','lib/intelligence.ts','lib/budget.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
+    paths: ['app/api/analyze/**','app/api/prospects/**','app/workspace/**','lib/prospects.ts','lib/intelligence.ts','lib/budget.ts','app/analyzer/**','.github/workflows/analyzer-integration.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,6 +40,12 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Example","source":"https://example.com","observation":"Synthetic","verified":true}')" = 502
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{}')" = 429
           node --input-type=module -e 'import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync(process.env.FIRST_DOLLAR_DB_PATH); const row=db.prepare("SELECT used FROM ai_budget").get(); if(row?.used!==1)process.exit(1); db.exec("UPDATE ai_budget SET used=10"); db.close();'
+          pipeline=http://localhost:3100/api/prospects
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$pipeline")" = 401
+          curl -fsS "$pipeline" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'length==12 and ([.[]|select(.status=="Contacted")]|length)==9 and ([.[]|select(.status=="Drafted")]|length)==3'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$pipeline" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"name":"Synthetic prospect","email":"","source":"https://example.com","offer":"Test","status":"New"}')" = 201
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$pipeline" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"name":"Synthetic prospect","email":"","source":"https://example.com","offer":"Test","status":"New"}')" = 409
+          curl -fsS "$pipeline" -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"action":"status","name":"Synthetic prospect","status":"Qualified"}'
           kill "$pid" 2>/dev/null || true
           npm run start -- --port 3101 > "$RUNNER_TEMP/server2.log" 2>&1 &
           pid=$!
@@ -48,4 +54,5 @@ jobs:
             sleep 1
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3101/api/analyze -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" -d '{"business":"Example","source":"https://example.com","observation":"Synthetic","verified":true}')" = 429
-          echo "Private analyzer HTTP boundary and persistent budget passed"
+          curl -fsS http://localhost:3101/api/prospects -H "Authorization: Bearer $ANALYZER_ACCESS_TOKEN" | jq -e 'length==13 and any(.[]; .name=="Synthetic prospect" and .status=="Qualified")'
+          echo "Private analyzer, persistent budget and sales pipeline passed"
